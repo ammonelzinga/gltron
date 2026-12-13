@@ -53,6 +53,9 @@ void loadTexture(const char *filename, int format) {
   /* TODO: build mipmaps the proper way, box filters suck */
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 #ifdef __EMSCRIPTEN__
+  while(tex->width>maxSize||tex->height>maxSize){
+    texture *smaller=mipmap_png_texture(tex,1,0,0);freeTextureData(tex);tex=smaller;
+  }
   web_texture_npot=(tex->width&(tex->width-1))||(tex->height&(tex->height-1));
   if(web_texture_npot){
     /* WebGL 1 cannot mipmap the original 1536x1024 snake pickup artwork. */

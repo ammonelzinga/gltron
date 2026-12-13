@@ -1,9 +1,15 @@
 // The UI supplies engine creation/rendering hooks. No video is transmitted.
 export function nativeSessionHooks(state,ui){
-  let loading=null;
+  let loading=null,failed=false;
   const selectedId=()=>state.room?.meta.kind==='game'?'single':state.guestMatchId;
+  function fail(error){
+    failed=true;state.module?.webClock?.terminate();state.module=null;state.nativeArenaId=null;
+    state.guestConnection??={send:()=>{},close:()=>{}};
+    state.network.arenas.delete(selectedId());state.network.reportLoadFailure(selectedId());ui.failed?.(error);
+  }
   async function snapshot(checkpoint){
     if(state.host||checkpoint.id!==selectedId()||!state.guestConnection)return;
+    if(failed)return;
     if(state.nativeArenaId!==checkpoint.id||!state.module){
       if(loading)return;
       loading=(async()=>{
@@ -19,8 +25,9 @@ export function nativeSessionHooks(state,ui){
         const latest=state.network.checkpoints.get(checkpoint.id)||checkpoint;
         state.network.apply(latest,state.module);ui.loaded();
       })();
-      try{await loading;}finally{loading=null;}
-    }else{state.network.apply(checkpoint,state.module);ui.loaded();}
+      try{await loading;}catch(error){fail(error);}
+      finally{loading=null;}
+    }else{try{state.network.apply(checkpoint,state.module);ui.loaded();}catch(error){fail(error);}}
   }
   async function role(leader){
     state.host=leader;
@@ -32,5 +39,6 @@ export function nativeSessionHooks(state,ui){
     }
     ui.render(state.room);
   }
-  return {snapshot,role};
+  async function retry(){failed=false;const checkpoint=state.network.checkpoints.get(selectedId());if(checkpoint)await snapshot(checkpoint);}
+  return {snapshot,role,retry,fail};
 }

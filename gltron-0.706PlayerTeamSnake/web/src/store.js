@@ -1,5 +1,6 @@
 import {prepareQuickMatch} from './quick-queue.js';
 import {admitParty} from './party-admission.js';
+import {tabId} from './session-save.js';
 import { initializeApp } from '@firebase/app';
 import { getAuth, signInAnonymously, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged, connectAuthEmulator, updateProfile } from '@firebase/auth';
 import { getDatabase, get, onDisconnect, onValue, ref, query, orderByChild, equalTo, remove, runTransaction, set, serverTimestamp, connectDatabaseEmulator } from '@firebase/database';
@@ -22,7 +23,7 @@ function writePath(root, path, value) {
 }
 
 class LocalStore {
-  constructor() { this.mode = 'local'; this.listeners = new Set(); this.uid = crypto.randomUUID(); }
+  constructor() { this.mode = 'local'; this.listeners = new Set(); this.uid = tabId('gltrof-local-uid'); }
   async init() {
     if (!localStorage.getItem(LOCAL_KEY)) localStorage.setItem(LOCAL_KEY, JSON.stringify({ rooms: {} }));
     addEventListener('storage', event => { if (event.key === LOCAL_KEY || event.key?.startsWith(LOCAL_PATCH)) this.emit(); });
@@ -76,7 +77,7 @@ class LocalStore {
 }
 
 class LocalServerStore {
-  constructor(){this.mode='local-server';this.uid=crypto.randomUUID();this.listeners=new Set();this.cache={rooms:{}};this.version=-1;}
+  constructor(){this.mode='local-server';this.uid=tabId('gltrof-local-uid');this.listeners=new Set();this.cache={rooms:{}};this.version=-1;}
   receive(payload){if((payload.version??0)>=this.version){this.version=payload.version??0;this.cache=payload.state;this.emit();}}
   async init(){await this.refresh();this.timer=setInterval(()=>this.refresh().catch(()=>{}),300);}
   emit(){for(const listener of this.listeners)listener();}
@@ -104,7 +105,7 @@ class LocalServerStore {
   registerHostDisconnect(code){
     // Session presence and authority leases replace deleting the host's room.
   }
-  registerPlayerDisconnect(code,player){this.removeOnLeave(`rooms/${code}/players/${player}`);}
+  registerPlayerDisconnect(){ /* Seats survive refresh; presence and explicit Leave control departure. */ }
 }
 
 class FirebaseStore {
@@ -192,6 +193,7 @@ class FirebaseStore {
       try{
         await onDisconnect(claim).remove();
         await set(ref(this.db,`rooms/${code}/players/${player.id}`),{...player,slot});
+        await onDisconnect(claim).cancel();
         return slot;
       }catch(error){await remove(claim).catch(()=>{});throw error;}
     }
@@ -199,7 +201,7 @@ class FirebaseStore {
   }
   registerHostDisconnect() { /* Authority is leased, never tied to one tab's lifetime. */ }
   registerPresenceDisconnect(code,browserId){onDisconnect(ref(this.db,`rooms/${code}/presence/${browserId}`)).remove();}
-  async registerPlayerDisconnect(code,id){await onDisconnect(ref(this.db,`rooms/${code}/players/${id}`)).remove();const p=await this.get(`rooms/${code}/players/${id}`);if(p)await onDisconnect(ref(this.db,`rooms/${code}/slots/${p.slot}`)).remove();}
+  registerPlayerDisconnect(){ /* Preserve reserved seats across transient disconnects and refresh. */ }
 }
 
 function firebaseConfig() {

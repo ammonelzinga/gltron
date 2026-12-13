@@ -12,12 +12,15 @@
     "test:ranked": "playwright test --config=playwright.ranked.config.js",
     "build:site": "vite build --base=/digitalhive/gltrof/ --outDir=dist-digitalhive",
     "package:site": "powershell -NoProfile -ExecutionPolicy Bypass -File package-site.ps1",
-    "test:mobile": "playwright test --config=playwright.mobile.config.js"
+    "test:mobile": "playwright test --config=playwright.mobile.config.js",
+    "test:reliability": "playwright test --config=playwright.reliability.config.js",
+    "test:reliability:firebase": "playwright test --config=playwright.reliability-firebase.config.js"
   },
   "dependencies": {
     "@firebase/app": "^0.16.2",
     "@firebase/auth": "^1.13.6",
-    "@firebase/database": "^1.1.5"
+    "@firebase/database": "^1.1.5",
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",

@@ -29,7 +29,7 @@ export class PartySession{
     if(this.code===code)return;
     if(create){if(!await this.store.putOnce('parties/'+code+'/meta',{code,uid:this.store.uid,createdAt:this.store.now()}))throw Error('Group code taken. Try again.');}
     let party=await this.store.get('parties/'+code);if(!party?.meta)throw Error('Group not found. Check the invite code.');
-    const live=Object.values(party.members||{}).filter(m=>this.store.now()-m.seenAt<15000);
+    const live=Object.values(party.members||{}).filter(m=>m.browserId!==this.state.browserId&&this.store.now()-m.seenAt<15000);
     if(live.reduce((sum,m)=>sum+m.localPlayers,0)+Number($('#local-players').value)>6)throw Error('This group has no room for all your local riders.');
     if(live.some(m=>m.uid===this.store.uid&&this.store.user.google))throw Error('This Google account already has a browser in this group.');
     await this.leave();this.code=code;this.joinedAt=this.store.now();sessionStorage.setItem('gltrof-party',code);
@@ -100,7 +100,7 @@ export class PartySession{
     const {password}=await open(action.password,this.code,action.salt);this.enter(room,players[0],password,false,players);await this.heartbeat();
   }
   async tick(){
-    if(this.ticking)return;this.ticking=true;
+    if(this.ticking||this.state.restoringSession)return;this.ticking=true;
     try{
       if(this.code){if(!this.lastBeat||Date.now()-this.lastBeat>3000){this.lastBeat=Date.now();await this.heartbeat();}const action=this.party?.action;if(action&&this.store.now()-action.at<25000){const request=await this.store.get('rooms/'+action.code+'/joinRequests/'+action.id);if(request?.response?.status==='rejected'){this.done.add(action.id);this.message(request.response.error);}else if(request)await this.follow(action,request);}}
       if(this.state.host&&this.state.room&&!this.state.room.meta.started)for(const request of Object.values(this.state.room.joinRequests||{}))await this.handleRequest(request,this.state.room);

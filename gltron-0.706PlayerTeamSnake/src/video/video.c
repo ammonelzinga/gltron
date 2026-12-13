@@ -14,6 +14,8 @@ EM_JS(int, web_visible_rider, (int player), {
   return Module.webVisibleSlots===undefined || (Module.webVisibleSlots & (1<<player)) ? 1 : 0;
 });
 EM_JS(double, web_view_aspect, (), { return Module.webViewAspect || 0; });
+EM_JS(int, web_tile_width, (), { return Module.webTileWidth || 1024; });
+static int web_tile_height(void) { return web_tile_width()*9/16; }
 #endif
 
 void displayGame(void) {
@@ -32,8 +34,8 @@ int initWindow(void) {
   /* char buf[20]; */
 
 #ifdef __EMSCRIPTEN__
-  setSettingi("width", 3072);
-  setSettingi("height", 1152);
+  setSettingi("width", 2*web_tile_width());
+  setSettingi("height", 3*web_tile_height());
 #endif
   SystemInitWindow(0, 0, getSettingi("width"), getSettingi("height"));
 
@@ -147,8 +149,8 @@ static void loadModels(void) {
 
 void initVideoData(void) {
 #ifdef __EMSCRIPTEN__
-  setSettingi("width", 3072);
-  setSettingi("height", 1152);
+  setSettingi("width", 2*web_tile_width());
+  setSettingi("height", 3*web_tile_height());
 #endif
   gScreen = (Visual*) malloc(sizeof(Visual));
   gViewportType = getSettingi("display_type"); 
@@ -241,17 +243,17 @@ void initDisplay(Visual *d, int type, int p, int onScreen) {
   d->vp_h = vp_h[type][p] * field;
 #ifdef __EMSCRIPTEN__
   /* Each rider is sent independently. Do not inherit desktop six-way panes. */
-  d->vp_x = (p % 3) * 1024;
-  d->vp_y = (p / 3) * 576;
-  d->vp_w = 1024;
-  d->vp_h = 576;
-  if (web_local_riders(viewport_content[p]) == 2) d->vp_h = 288;
+  d->vp_x = (p % 2) * web_tile_width();
+  d->vp_y = (p / 2) * web_tile_height();
+  d->vp_w = web_tile_width();
+  d->vp_h = web_tile_height();
+  if (web_local_riders(viewport_content[p]) == 2) d->vp_h /= 2;
   /* Fit each view to this browser's actual screen, including portrait phones.
      Keep the six atlas cells disjoint; camera projection uses these dimensions. */
   { double aspect=web_view_aspect();
     if(aspect>0.1&&aspect<10){
-      d->vp_w=(int)fmin(1024.0,576.0*aspect);
-      d->vp_h=(int)fmin(576.0,1024.0/aspect);
+      d->vp_w=(int)fmin(web_tile_width(),web_tile_height()*aspect);
+      d->vp_h=(int)fmin(web_tile_height(),web_tile_width()/aspect);
     }
   }
 #endif
