@@ -1,5 +1,6 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+const keys=new Map();
 
 const toBase64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const fromBase64 = value => Uint8Array.from(atob(value), character => character.charCodeAt(0));
@@ -8,6 +9,12 @@ export function randomSalt() {
   return toBase64(crypto.getRandomValues(new Uint8Array(16)));
 }
 async function deriveKey(password, salt) {
+  const id=JSON.stringify([password,salt]);if(keys.has(id))return keys.get(id);
+  const pending=makeKey(password,salt);keys.set(id,pending);
+  if(keys.size>8)keys.delete(keys.keys().next().value);
+  pending.catch(()=>keys.delete(id));return pending;
+}
+async function makeKey(password,salt){
   const material = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', salt: fromBase64(salt), iterations: 150000, hash: 'SHA-256' },
